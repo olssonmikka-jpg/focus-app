@@ -40,6 +40,11 @@ window.ToDo = (function(){
   div.tdwho{border:none;overflow-wrap:anywhere;color:var(--gray);padding-top:7px}
   .tdwho:focus{border-color:var(--ink)}
   .tdrm{flex:0 0 auto;border:none;background:none;color:var(--gray);font-size:15px;width:20px;height:32px;cursor:pointer;padding:0}
+  .tdmsg{margin:2px 28px 2px calc(var(--who) + 37px)}
+  textarea.tdmsgtext{display:block;width:100%;font-size:13.5px;line-height:1.4;font-family:inherit;color:var(--ink);background:#fff;
+    border:1.3px solid var(--hair);border-radius:5px;padding:7px 9px;resize:none;overflow:hidden;outline:none}
+  textarea.tdmsgtext:focus{border-color:var(--ink)}
+  div.tdmsgtext{font-size:13.5px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
   .tdsubs{margin-left:calc(var(--who) + 37px)}
   .tdsub{margin-top:4px}
   .tdsub .tdbox{width:18px;height:18px;margin-top:6px}
@@ -67,6 +72,7 @@ window.ToDo = (function(){
   @media (max-width:500px){        /* phones: narrower column, shallower indent */
     .td{--who:76px}
     .tdsubs{margin-left:calc(var(--who) + 20px)}
+    .tdmsg{margin-left:calc(var(--who) + 8px)}
     .tdfiles.ro{margin-left:calc(var(--who) + 37px)}
     .tdadd .who{flex-basis:96px;width:96px}
   }
@@ -76,7 +82,7 @@ window.ToDo = (function(){
     o = opts;
     const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
     // names wrap differently when the width changes (e.g. rotating a phone): re-fit their height
-    window.addEventListener("resize", () => document.querySelectorAll("textarea.tdname, textarea.tdsubname").forEach(grow));
+    window.addEventListener("resize", () => document.querySelectorAll("textarea.tdname, textarea.tdsubname, textarea.tdmsgtext").forEach(grow));
   }
 
   const esc = s => { const d = document.createElement("div"); d.textContent = (s == null ? "" : String(s)); return d.innerHTML.replace(/"/g, "&quot;"); };
@@ -235,6 +241,12 @@ window.ToDo = (function(){
     }
     return h + '</div>' + filesHtml(x, tid, sid);
   }
+  // a free-text message under the main line (the client can read it, not change it)
+  function msgHtml(t){
+    if(o.editable) return '<div class="tdmsg"><textarea class="tdmsgtext" rows="1" placeholder="Message" aria-label="Message" data-k="m:' + t.id +
+      '" data-field="msg" data-t="' + t.id + '" data-s="">' + esc(t.msg) + '</textarea></div>';
+    return t.msg ? '<div class="tdmsg"><div class="tdmsgtext">' + esc(t.msg) + '</div></div>' : '';
+  }
   function addRow(cls, key, ph, tid){
     return '<div class="tdadd ' + cls + '" data-addt="' + (tid || "") + '">' +
       (tid ? '' : '<input class="who" list="tdpeople" data-k="aw" placeholder="Person" aria-label="Person responsible" value="' + esc(S.drafts.aw) + '">') +
@@ -248,7 +260,7 @@ window.ToDo = (function(){
     let h = '<div class="tdhead"><span class="seclabel">To Do</span><span class="tdcount">' + open + ' open</span></div>';
     if(!list.length) h += '<div class="empty">' + (o.editable ? "No to-dos yet. Add the first one below." : "Nothing on the list yet.") + '</div>';
     list.forEach(t => {
-      h += '<div class="td">' + rowHtml(t, t.id) + '<div class="tdsubs">' +
+      h += '<div class="td">' + rowHtml(t, t.id) + msgHtml(t) + '<div class="tdsubs">' +
         (t.items || []).map(s => '<div class="tdsub">' + rowHtml(s, t.id, s.id) + '</div>').join("") +
         (o.editable ? addRow("sub", "as:" + t.id, "Add sub-to-do", t.id) : "") +
         '</div></div>';
@@ -263,6 +275,7 @@ window.ToDo = (function(){
   function printHtml(){
     const line = x => '[' + (x.done ? "x" : " ") + '] ';
     return todos().map(t => '<div class="psjob"><div class="psjtitle"><span>' + (t.who ? esc(t.who) + ' &nbsp; ' : '') + line(t) + esc(t.name) + '</span></div>' +
+      (t.msg ? '<div class="pstasks" style="white-space:pre-wrap">' + esc(t.msg) + '</div>' : '') +
       (t.items || []).map(s => '<div class="pstasks">' + line(s) + esc(s.text) + '</div>').join("") + '</div>').join("");
   }
 
@@ -275,7 +288,7 @@ window.ToDo = (function(){
   const grow = t => { t.style.height = "auto"; t.style.height = (t.scrollHeight + 3) + "px"; };
 
   function wire(root, keep){
-    root.querySelectorAll("textarea.tdname, textarea.tdsubname").forEach(grow);
+    root.querySelectorAll("textarea.tdname, textarea.tdsubname, textarea.tdmsgtext").forEach(grow);
     if(keep){
       const el = root.querySelector('[data-k="' + keep.k + '"]');
       if(el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(keep.start, keep.end); }catch(e){} }
@@ -292,7 +305,7 @@ window.ToDo = (function(){
         if(el.tagName === "TEXTAREA") grow(el);
         edit(() => { const x = find(el.dataset.t, el.dataset.s); if(x) x[el.dataset.field] = el.value; }, false);
       });
-      el.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); el.blur(); } });
+      el.addEventListener("keydown", e => { if(e.key === "Enter" && el.dataset.field !== "msg"){ e.preventDefault(); el.blur(); } });
     });
 
     root.querySelectorAll('[data-a="check"]').forEach(b => b.addEventListener("click", () =>
@@ -301,7 +314,7 @@ window.ToDo = (function(){
     root.querySelectorAll('[data-a="rm"]').forEach(b => b.addEventListener("click", () => {
       const tid = b.dataset.t, sid = b.dataset.s, x = find(tid, sid);
       if(!x) return;
-      const hasStuff = (x.items || []).length || (x.files || []).length;
+      const hasStuff = (x.items || []).length || (x.files || []).length || x.msg;
       if(hasStuff && !confirm('Delete "' + ((sid ? x.text : x.name) || "this to-do") + '"' + (sid ? "" : " and its sub-to-dos") + "?")) return;
       edit(d => {
         if(sid){ const t = find(tid); t.items = (t.items || []).filter(s => s.id !== sid); }
