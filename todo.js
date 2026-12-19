@@ -29,12 +29,13 @@ window.ToDo = (function(){
   .tdname{flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.35;font-family:inherit;color:var(--ink);border:1.4px solid var(--ink);border-radius:5px;
     padding:6px 8px;background:#fff;resize:none;overflow:hidden;display:block;outline:none}
   div.tdname{background:none;overflow-wrap:anywhere;white-space:pre-wrap;overflow:visible}
-  .tdwho{flex:0 0 96px;width:96px;font-size:13px;font-family:inherit;color:var(--ink);border:none;border-bottom:1.3px dashed var(--hair);
+  .td{--who:84px}
+  .tdwho{flex:0 0 var(--who);width:var(--who);min-width:0;font-size:13px;font-family:inherit;color:var(--ink);border:none;border-bottom:1.3px dashed var(--hair);
     border-radius:0;padding:8px 2px;background:none;outline:none}
-  div.tdwho{border:none;overflow-wrap:anywhere;color:var(--gray)}
+  div.tdwho{border:none;overflow-wrap:anywhere;color:var(--gray);padding-top:7px}
   .tdwho:focus{border-color:var(--ink)}
   .tdrm{flex:0 0 auto;border:none;background:none;color:var(--gray);font-size:15px;width:20px;height:32px;cursor:pointer;padding:0}
-  .tdsubs{margin-left:29px}
+  .tdsubs{margin-left:calc(var(--who) + 37px)}
   .tdsub{margin-top:4px}
   .tdsub .tdbox{width:18px;height:18px;margin-top:6px}
   .tdsubname{flex:1;min-width:0;font-size:14px;line-height:1.35;font-family:inherit;color:var(--ink);border:none;border-bottom:1.5px dashed transparent;
@@ -42,9 +43,9 @@ window.ToDo = (function(){
   div.tdsubname{overflow-wrap:anywhere;white-space:pre-wrap;overflow:visible}
   textarea.tdsubname:focus{border-color:var(--gray)}
   .tdrow.done .tdname,.tdrow.done .tdsubname{color:var(--gray);text-decoration:line-through}
-  .tdfiles{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0 63px}
+  .tdfiles{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0 calc(var(--who) + 71px)}
   .tdsub .tdfiles{margin-left:60px}
-  .tdfiles.ro{margin-left:29px}
+  .tdfiles.ro{margin-left:calc(var(--who) + 37px)}
   .tdsub .tdfiles.ro{margin-left:26px}
   .tdchip{display:inline-flex;align-items:center;max-width:100%;border:1.2px solid var(--hair);border-radius:14px;background:#fff;font-size:12px}
   .tdchip a{color:var(--ink);text-decoration:none;padding:3px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
@@ -58,11 +59,19 @@ window.ToDo = (function(){
   .tdadd.sub input{font-size:13px;padding:6px 8px}
   .tdadd.sub button{width:30px;height:30px;font-size:16px;background:none;border:1.3px solid var(--hair);color:var(--gray)}
   .tdadd.top{margin-top:16px}
+  @media (max-width:500px){        /* phones: narrower column, shallower indent */
+    .td{--who:62px}
+    .tdsubs{margin-left:calc(var(--who) + 20px)}
+    .tdfiles.ro{margin-left:calc(var(--who) + 37px)}
+    .tdadd .who{flex-basis:96px;width:96px}
+  }
   `;
 
   function init(opts){
     o = opts;
     const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+    // names wrap differently when the width changes (e.g. rotating a phone): re-fit their height
+    window.addEventListener("resize", () => document.querySelectorAll("textarea.tdname, textarea.tdsubname").forEach(grow));
   }
 
   const esc = s => { const d = document.createElement("div"); d.textContent = (s == null ? "" : String(s)); return d.innerHTML.replace(/"/g, "&quot;"); };
@@ -179,22 +188,22 @@ window.ToDo = (function(){
     const cls = sid ? "tdsubname" : "tdname";
     let h = '<div class="tdrow' + (x.done ? " done" : "") + '">';
     if(o.editable){
+      if(!sid) h += '<input class="tdwho" list="tdpeople" placeholder="Who" aria-label="Person responsible" data-k="w:' + tid + '" data-field="who"' + ids + ' value="' + esc(x.who) + '">';
       h += '<button type="button" class="tdbox' + (x.done ? " on" : "") + '" data-a="check"' + ids + ' aria-label="Done" aria-pressed="' + !!x.done + '">✓</button>' +
         '<label class="tdclip' + ((x.files || []).length ? " has" : "") + '" title="Attach a file">' + BOX_ARROW + '<input type="file" multiple data-a="file"' + ids + ' aria-label="Attach a file"></label>' +
         '<textarea class="' + cls + '" rows="1" data-k="n:' + tid + ':' + (sid || "") + '" data-field="' + (sid ? "text" : "name") + '"' + ids + '>' + esc(sid ? x.text : x.name) + '</textarea>';
-      if(!sid) h += '<input class="tdwho" list="tdpeople" placeholder="Who" aria-label="Person responsible" data-k="w:' + tid + '" data-field="who"' + ids + ' value="' + esc(x.who) + '">';
       h += '<button type="button" class="tdrm" data-a="rm"' + ids + ' aria-label="Delete">×</button>';
     } else {
+      if(!sid) h += '<div class="tdwho">' + esc(x.who) + '</div>';
       h += '<span class="tdbox ro' + (x.done ? " on" : "") + '" aria-label="' + (x.done ? "Done" : "Not done") + '">✓</span>' +
         '<div class="' + cls + '">' + esc(sid ? x.text : x.name) + '</div>';
-      if(!sid) h += '<div class="tdwho">' + esc(x.who) + '</div>';
     }
     return h + '</div>' + filesHtml(x, tid, sid);
   }
   function addRow(cls, key, ph, tid){
     return '<div class="tdadd ' + cls + '" data-addt="' + (tid || "") + '">' +
+      (tid ? '' : '<input class="who" list="tdpeople" data-k="aw" placeholder="Person" aria-label="Person responsible" value="' + esc(S.drafts.aw) + '">') +
       '<input class="grow" data-k="' + key + '" placeholder="' + ph + '" value="' + esc(S.drafts[key]) + '">' +
-      (tid ? '' : '<input class="who" list="tdpeople" data-k="aw" placeholder="Person responsible" value="' + esc(S.drafts.aw) + '">') +
       '<button type="button" data-a="add" aria-label="Add">+</button></div>';
   }
   function html(){
@@ -218,7 +227,7 @@ window.ToDo = (function(){
   }
   function printHtml(){
     const line = x => '[' + (x.done ? "x" : " ") + '] ';
-    return todos().map(t => '<div class="psjob"><div class="psjtitle"><span>' + line(t) + esc(t.name) + '</span><span>' + esc(t.who) + '</span></div>' +
+    return todos().map(t => '<div class="psjob"><div class="psjtitle"><span>' + (t.who ? esc(t.who) + ' &nbsp; ' : '') + line(t) + esc(t.name) + '</span></div>' +
       (t.items || []).map(s => '<div class="pstasks">' + line(s) + esc(s.text) + '</div>').join("") + '</div>').join("");
   }
 
