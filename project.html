@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#E3792F">
 <title>Project Tracker</title>
 <script defer src="appnav.js"></script>
+<script defer src="todo.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -186,7 +187,7 @@
   .phead{border-bottom:3px solid var(--accent)}
   .tabbtn.active,.mtbtn.active,.btn.primary,.addrow .iadd{background:var(--accent);color:var(--accent-ink)}
   /* tasks overview tab */
-  .tabbtn{padding:11px 4px;font-size:12px;letter-spacing:.05em}
+  .tabbtn{padding:11px 2px;font-size:11px;letter-spacing:.02em;white-space:nowrap}
   .tasksum{font-size:12px;color:var(--gray);margin:8px 2px 0}
   .tasksum b{color:var(--ink);font-weight:800}
   .tjob{margin-top:18px}
@@ -510,7 +511,9 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, 500);
   }
-  async function doSave(){
+  let saveChain = Promise.resolve();
+  function doSave(){ saveChain = saveChain.then(saveProject); return saveChain; }
+  async function saveProject(){
     const ok = await ensureFirebase();
     if(!ok) { toast("Can't reach sync — check connection"); return; }
     const savedAt = project.updatedAt;
@@ -560,12 +563,36 @@
       base = clone(project);
       lastLocalWriteAt = project.updatedAt || 0;
       if(!isView){ saveRecent(id, project.name, project.client, "edit"); pushIndexEntry(id, project.name, project.client); }
+      setupToDo();
       renderAll();
       projRef(id).onSnapshot(doc => {
         if(!doc.exists) return;
         applyRemote(doc.data(), doc.metadata.hasPendingWrites);
       });
     }catch(e){ renderError("Couldn't load this project. Check your internet connection and reload."); }
+  }
+
+  /* ---------- To Do tab (see todo.js) ---------- */
+  function setupToDo(){
+    ToDo.init({
+      editable: !isView, clientId: CLIENT_ID, ensure: ensureFirebase, merge: merge3, toast,
+      rerender: () => { if(activeTab === "todo") renderAll(); },
+      meta: () => ({ name: project.name || "", client: project.client || "" }),
+      linkList: linkToDoList
+    });
+    ToDo.open(project.todoId);
+  }
+  // Remember on the project which to-do list is its own (first one wins if two devices race).
+  async function linkToDoList(candidate){
+    const r = projRef(projectId);
+    const id = await firebase.firestore().runTransaction(async tx => {
+      const s = await tx.get(r), server = s.data() || {};
+      if(server.todoId) return server.todoId;
+      tx.update(r, { todoId: candidate, updatedAt: Date.now(), writer: CLIENT_ID });
+      return candidate;
+    });
+    project.todoId = id;
+    return id;
   }
 
   function applyRemote(d, pending){
@@ -575,9 +602,11 @@
     project = d; project.jobs = project.jobs || []; project.payments = project.payments || [];
     base = clone(project);
     lastLocalWriteAt = d.updatedAt || 0;
+    if(project.todoId && project.todoId !== ToDo.id()) ToDo.open(project.todoId);
     renderAll();
   }
   async function refreshFromServer(){
+    if(project && projectId) ToDo.refresh();
     if(!project || !projectId || dirty) return;
     try{
       const snap = await projRef(projectId).get({source:"server"});
@@ -688,7 +717,10 @@
     for(const r of list){
       try{
         const snap = await projRef(r.id).get();
-        if(snap.exists) projects.push({id: r.id, project: snap.data()});
+        if(!snap.exists) continue;
+        const item = {id: r.id, project: snap.data()};
+        if(item.project.todoId){ const t = await projRef(item.project.todoId).get(); if(t.exists) item.todo = t.data(); }
+        projects.push(item);
       }catch(e){}
     }
     if(!projects.length){ toast("Couldn't read any projects"); return; }
@@ -714,7 +746,10 @@
       for(const it of items){
         const pr = it.project;
         pr.jobs = pr.jobs || []; pr.payments = pr.payments || []; pr.updatedAt = Date.now();
+        const cur = await projRef(it.id).get();
+        if(cur.exists && cur.data().todoId) pr.todoId = cur.data().todoId;   // keep the client's link working
         await projRef(it.id).set(pr);
+        if(it.todo && pr.todoId) await projRef(pr.todoId).set(Object.assign({}, it.todo, {updatedAt: Date.now(), writer: CLIENT_ID}));
         saveRecent(it.id, pr.name, pr.client, "edit");
         await pushIndexEntry(it.id, pr.name, pr.client);
       }
@@ -1069,6 +1104,7 @@
     const lt = ledgerTotals(ledger);
     const shareUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "project.html?id=" + projectId + "&view=1";
 
+    const keep = activeTab === "todo" ? ToDo.capture() : null;
     let html = '<div class="phead">' +
       '<div class="eyebrow">'+(isView?"Job Tracker &middot; Shared":"Job Tracker")+'</div>' +
       (isView
@@ -1081,9 +1117,10 @@
       '<button class="tabbtn'+(activeTab==="tasks"?" active":"")+'" data-tab="tasks">Tasks</button>' +
       '<button class="tabbtn'+(activeTab==="cost"?" active":"")+'" data-tab="cost">Cost</button>' +
       '<button class="tabbtn'+(activeTab==="notes"?" active":"")+'" data-tab="notes">Notes</button>' +
+      '<button class="tabbtn'+(activeTab==="todo"?" active":"")+'" data-tab="todo">To Do</button>' +
       '</div>';
 
-    html += activeTab === "cost" ? renderCostTab(ledger, lt) : activeTab === "notes" ? renderProjectNotesTab() : activeTab === "tasks" ? renderTasksTab() : renderProjectsTab();
+    html += activeTab === "todo" ? ToDo.html() : activeTab === "cost" ? renderCostTab(ledger, lt) : activeTab === "notes" ? renderProjectNotesTab() : activeTab === "tasks" ? renderTasksTab() : renderProjectsTab();
 
     html += '<div class="actions">';
     if(activeTab === "cost" && ledger.length){
@@ -1091,11 +1128,20 @@
     }
     html += '<button class="btn line" id="printBtn">Print / Save PDF</button>';
     if(!isView){
-      html += '<div class="sharebox">' +
-        '<div class="sharelbl">Share with client (view only)</div>' +
-        '<div class="shareurl">'+esc(shareUrl)+'</div>' +
-        '<button class="btn line" id="copyShare">Copy Client Link</button>' +
-      '</div>';
+      if(activeTab === "todo"){
+        html += '<div class="sharebox"><div class="sharelbl">Share only this To Do list with your client (view only)</div>' +
+          (ToDo.id() && ToDo.hasItems()
+            ? '<div class="shareurl">'+esc(todoUrl())+'</div><button class="btn line" id="copyTodo">Copy To Do Link</button>' +
+              '<div class="hint" style="margin:8px 0 0">The client sees this list and its attachments. No Projects, Tasks, Cost or Notes.</div>'
+            : '<div class="hint" style="margin:0">Add a to-do and the link appears here.</div>') +
+          '</div>';
+      } else {
+        html += '<div class="sharebox">' +
+          '<div class="sharelbl">Share the whole project with client (view only)</div>' +
+          '<div class="shareurl">'+esc(shareUrl)+'</div>' +
+          '<button class="btn line" id="copyShare">Copy Client Link</button>' +
+        '</div>';
+      }
       html += '<a class="btn line" href="project.html" style="display:block;text-decoration:none;text-align:center;margin-top:2px">All Projects</a>';
       html += '<div class="footrow" style="margin-top:12px"><button class="footlink" id="exportProject">Export backup</button>' +
         '<label class="footlink">Restore from backup<input type="file" accept=".json,application/json" id="restoreProject" hidden></label></div>';
@@ -1107,9 +1153,16 @@
     document.getElementById("app").innerHTML = html;
     renderPrintSheet(ledger, lt);
     wireProjectEvents(shareUrl);
+    if(activeTab === "todo") ToDo.wire(document.getElementById("app"), keep);
   }
+  function todoUrl(){ return location.origin + location.pathname.replace(/[^/]*$/, "") + "todo.html?list=" + ToDo.id(); }
 
   function renderPrintSheet(ledger, lt){
+    if(activeTab === "todo"){
+      document.getElementById("printSheet").innerHTML = '<div class="psh1">'+esc(project.name)+'</div><div class="psh2">To Do</div>' +
+        '<div class="psmeta">Printed '+esc(new Date().toLocaleDateString())+'</div>' + ToDo.printHtml();
+      return;
+    }
     let html = '<div class="psh1">'+esc(project.name)+'</div>' +
       '<div class="psh2">'+esc(project.client||"")+'</div>' +
       '<div class="psmeta">Printed '+esc(new Date().toLocaleDateString())+'</div>';
@@ -1176,7 +1229,7 @@
     if(!isView){
       document.getElementById("exportProject").addEventListener("click", () => {
         downloadJson("job-tracker-"+safeName(project.name)+"-"+todayStr()+".json",
-          {app:"job-tracker", version:1, exportedAt:new Date().toISOString(), id: projectId, project});
+          {app:"job-tracker", version:1, exportedAt:new Date().toISOString(), id: projectId, project, todo: ToDo.data()});
         toast("Backup downloaded");
       });
       document.getElementById("restoreProject").addEventListener("change", async e => {
@@ -1189,11 +1242,14 @@
         if(!obj.project || !Array.isArray(obj.project.jobs || [])){ toast("That isn't a Job Tracker backup"); return; }
         const when = obj.exportedAt ? new Date(obj.exportedAt).toLocaleDateString() : "unknown date";
         if(!confirm('Replace this project with the backup of "'+(obj.project.name||"Untitled")+'" from '+when+'? This can\'t be undone.')) return;
+        const listId = project.todoId || obj.project.todoId;
         project = obj.project; project.jobs = project.jobs || []; project.payments = project.payments || [];
+        if(listId) project.todoId = listId;
         expanded.clear(); forceReplace = true; queueSave(); toast("Backup restored");
+        if(obj.todo){ if(listId && ToDo.id() !== listId) ToDo.open(listId); ToDo.restore(obj.todo); }
       });
       const pName = document.getElementById("pName");
-      pName.addEventListener("change", () => { project.name = pName.value.trim()||"Untitled Project"; saveRecent(projectId, project.name, project.client, "edit"); pushIndexEntry(projectId, project.name, project.client); queueSave(); });
+      pName.addEventListener("change", () => { project.name = pName.value.trim()||"Untitled Project"; saveRecent(projectId, project.name, project.client, "edit"); pushIndexEntry(projectId, project.name, project.client); queueSave(); ToDo.touch(); });
 
       const addJobBtn = document.getElementById("addJob");
       if(addJobBtn){
@@ -1209,7 +1265,10 @@
         });
       }
 
-      document.getElementById("copyShare").addEventListener("click", () => copyText(shareUrl));
+      const copyShare = document.getElementById("copyShare");
+      if(copyShare) copyShare.addEventListener("click", () => copyText(shareUrl));
+      const copyTodo = document.getElementById("copyTodo");
+      if(copyTodo) copyTodo.addEventListener("click", () => copyText(todoUrl()));
 
       const addPayBtn = document.getElementById("addPayBtn");
       if(addPayBtn){

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#E3792F">
+<title>To Do</title>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script defer src="todo.js"></script>
+<style>
+  :root{--paper:#FAFAF8;--ink:#141414;--gray:#8a8a86;--hair:#e3e3df;--accent:#E3792F;--accent-ink:#1D1D1B}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{background:var(--paper)}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);min-height:100vh}
+  #app{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 20px) 18px 60px}
+  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.18em;color:var(--gray);text-transform:uppercase}
+  .title{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin-top:2px;word-break:break-word}
+  .phead{padding-bottom:14px;border-bottom:3px solid var(--accent);margin-bottom:18px}
+  .seclabel{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+  .empty{padding:16px 2px;font-size:13px;color:var(--gray);font-style:italic}
+  .foot{font-size:13px;color:var(--gray);text-align:center;margin-top:24px}
+  @media print{.foot{display:none}.tdchip{border:none}}
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">Loading…</div></div>
+<script>
+/* Client view: shows ONE to-do list, read-only. It has no way to reach the project. */
+document.addEventListener("DOMContentLoaded", async () => {
+  "use strict";
+  const app = document.getElementById("app");
+  const id = new URLSearchParams(location.search).get("list") || "";
+  const message = m => { app.innerHTML = '<div class="empty">' + m + '</div>'; };
+  if(!/^td_[a-z0-9]+$/.test(id)) return message("This link isn't complete. Ask for a new one.");
+
+  function render(){
+    const d = ToDo.data() || {};
+    const h = document.createElement("div"); h.textContent = d.name || "";
+    app.innerHTML = '<div class="phead"><div class="eyebrow">To Do &middot; Shared</div><div class="title">' + h.innerHTML + '</div></div>' +
+      ToDo.html() + '<div class="foot">View only &mdash; ask your contractor to make changes.</div>';
+    ToDo.wire(app);
+    if(d.name) document.title = "To Do — " + d.name;
+  }
+
+  try{
+    firebase.initializeApp({
+      apiKey: "AIzaSyCQwd7wLx5iLNjwaeQD9JaFORJFbrleIsU",
+      authDomain: "focus-app-5be8b.firebaseapp.com",
+      projectId: "focus-app-5be8b",
+      appId: "1:749902078589:web:cb8435eafcb7524d870714"
+    });
+    await firebase.auth().signInAnonymously();
+  }catch(e){ return message("Couldn't connect. Check your internet connection and reload."); }
+
+  ToDo.init({ editable:false, clientId:"viewer", rerender:render, toast:() => {} });
+  ToDo.open(id);
+  const again = () => { if(!document.hidden) ToDo.refresh(); };
+  document.addEventListener("visibilitychange", again);
+  window.addEventListener("pageshow", again);
+  setInterval(again, 45000);
+});
+</script>
+</body>
+</html>
