@@ -9,6 +9,8 @@ window.ToDo = (function(){
 
   const BOX_ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
 
+  const CLIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05L12.25 20.24a6 6 0 01-8.49-8.49L12.75 2.56a4 4 0 015.66 5.66L9.5 17.13a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>';
+
   let o = null;   // supplied by the host page, see init()
   const S = { id:null, data:null, base:null, loaded:true, error:false, dirty:false,
               timer:null, chain:Promise.resolve(), unsub:null, replace:false, drafts:{} };
@@ -220,7 +222,7 @@ window.ToDo = (function(){
     if(o.editable){
       if(!sid) h += '<input class="tdwho" list="tdpeople" placeholder="Who" aria-label="Person responsible" data-k="w:' + tid + '" data-field="who"' + ids + ' value="' + esc(x.who) + '">';
       h += '<button type="button" class="tdbox' + (x.done ? " on" : "") + '" data-a="check"' + ids + ' aria-label="Done" aria-pressed="' + !!x.done + '">✓</button>' +
-        '<label class="tdclip' + ((x.files || []).length ? " has" : "") + '" title="Attach a file">' + BOX_ARROW + '<input type="file" multiple data-a="file"' + ids + ' aria-label="Attach a file"></label>' +
+        '<label class="tdclip' + ((x.files || []).length ? " has" : "") + '" title="' + ((x.files || []).length ? "File attached — tap to add another" : "Attach a file") + '">' + ((x.files || []).length ? CLIP : BOX_ARROW) + '<input type="file" multiple data-a="file"' + ids + ' aria-label="Attach a file"></label>' +
         '<textarea class="' + cls + '" rows="1" data-k="n:' + tid + ':' + (sid || "") + '" data-field="' + (sid ? "text" : "name") + '"' + ids + '>' + esc(sid ? x.text : x.name) + '</textarea>';
       h += '<button type="button" class="tdrm" data-a="rm"' + ids + ' aria-label="Delete">×</button>';
     } else {
