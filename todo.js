@@ -57,6 +57,10 @@ window.ToDo = (function(){
   .tdsub .tdfiles{margin-left:60px}
   .tdfiles.ro{margin-left:calc(var(--who) + 37px)}
   .tdsub .tdfiles.ro{margin-left:26px}
+  .tdlinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+  .tdlinks:empty{display:none}
+  .tdsub .tdlinks{margin-left:60px}
+  div.tdmsgtext a,div.tdsubname a{color:#B4530F;text-decoration:underline;overflow-wrap:anywhere}
   .tdchip{display:inline-flex;align-items:center;max-width:100%;border:1.2px solid var(--hair);border-radius:14px;background:#fff;font-size:12px}
   .tdchip a{color:var(--ink);text-decoration:none;padding:3px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
   .tdchip button{border:none;background:none;color:var(--gray);cursor:pointer;padding:3px 8px 3px 0;font-size:13px}
@@ -89,6 +93,22 @@ window.ToDo = (function(){
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
   const clone = x => x == null ? x : JSON.parse(JSON.stringify(x));
   const ref = id => firebase.firestore().collection("clientProjects").doc(id);
+  // web addresses typed into a message or sub-to-do (http, https or www only)
+  const URL_RE = /((?:https?:\/\/|www\.)[^\s<>"]+)/gi;
+  function splitUrls(text){
+    return String(text || "").split(URL_RE).map((part, i) => {
+      if(i % 2 === 0) return { text: part };
+      const url = part.replace(/[),.;:!?'\]]+$/, "");
+      return { url, href: /^www\./i.test(url) ? "https://" + url : url, tail: part.slice(url.length) };
+    });
+  }
+  const anchor = (p, label) => '<a href="' + esc(p.href) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+  // read-only text with its addresses made clickable
+  const linkify = text => splitUrls(text).map(p => p.url ? anchor(p, p.url) + esc(p.tail) : esc(p.text)).join("");
+  // under an editable box (which can't hold links itself): one tag per address
+  const linkTags = text => splitUrls(text).filter(p => p.url)
+    .map(p => '<span class="tdchip">' + anchor(p, "↗ " + p.url.replace(/^https?:\/\/(www\.)?|^www\./i, "")) + '</span>').join("");
+
   const emptyList = () => ({ kind:"todo-list", name:"", todos:[] });
   const todos = () => (S.data && S.data.todos) || [];
   function newListId(){
@@ -237,15 +257,15 @@ window.ToDo = (function(){
       h += (o.canCheck
           ? '<button type="button" class="tdbox' + (x.done ? " on" : "") + '" data-a="check"' + ids + ' aria-label="Done" aria-pressed="' + !!x.done + '">✓</button>'
           : '<span class="tdbox ro' + (x.done ? " on" : "") + '" aria-label="' + (x.done ? "Done" : "Not done") + '">✓</span>') +
-        '<div class="' + cls + '">' + esc(sid ? x.text : x.name) + '</div>';
+        '<div class="' + cls + '">' + (sid ? linkify(x.text) : esc(x.name)) + '</div>';
     }
-    return h + '</div>' + filesHtml(x, tid, sid);
+    return h + '</div>' + (sid && o.editable ? '<div class="tdlinks" data-links="' + sid + '">' + linkTags(x.text) + '</div>' : '') + filesHtml(x, tid, sid);
   }
   // a free-text message under the main line (the client can read it, not change it)
   function msgHtml(t){
     if(o.editable) return '<div class="tdmsg"><textarea class="tdmsgtext" rows="1" placeholder="Message" aria-label="Message" data-k="m:' + t.id +
-      '" data-field="msg" data-t="' + t.id + '" data-s="">' + esc(t.msg) + '</textarea></div>';
-    return t.msg ? '<div class="tdmsg"><div class="tdmsgtext">' + esc(t.msg) + '</div></div>' : '';
+      '" data-field="msg" data-t="' + t.id + '" data-s="">' + esc(t.msg) + '</textarea><div class="tdlinks">' + linkTags(t.msg) + '</div></div>';
+    return t.msg ? '<div class="tdmsg"><div class="tdmsgtext">' + linkify(t.msg) + '</div></div>' : '';
   }
   function addRow(cls, key, ph, tid){
     return '<div class="tdadd ' + cls + '" data-addt="' + (tid || "") + '">' +
@@ -304,6 +324,9 @@ window.ToDo = (function(){
       el.addEventListener("input", () => {
         if(el.tagName === "TEXTAREA") grow(el);
         edit(() => { const x = find(el.dataset.t, el.dataset.s); if(x) x[el.dataset.field] = el.value; }, false);
+        const tags = el.dataset.field === "msg" ? el.parentNode.querySelector(".tdlinks")
+          : el.dataset.field === "text" ? root.querySelector('[data-links="' + el.dataset.s + '"]') : null;
+        if(tags) tags.innerHTML = linkTags(el.value);
       });
       el.addEventListener("keydown", e => { if(e.key === "Enter" && el.dataset.field !== "msg"){ e.preventDefault(); el.blur(); } });
     });
