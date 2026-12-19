@@ -30,9 +30,10 @@ window.ToDo = (function(){
   .tdclip svg{width:18px;height:18px}
   .tdclip.has{color:var(--ink)}
   .tdclip input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
-  .tdname{flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.35;font-family:inherit;color:var(--ink);border:1.4px solid var(--ink);border-radius:5px;
-    padding:6px 8px;background:#fff;resize:none;overflow:hidden;display:block;outline:none}
-  div.tdname{background:none;overflow-wrap:anywhere;white-space:pre-wrap;overflow:visible}
+  .tdname{flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.35;font-family:inherit;color:var(--ink);border:none;
+    border-bottom:1.5px dashed transparent;border-radius:0;padding:6px 0;background:none;resize:none;overflow:hidden;display:block;outline:none}
+  textarea.tdname:focus{border-color:var(--gray)}
+  div.tdname{overflow-wrap:anywhere;white-space:pre-wrap;overflow:visible}
   .td{--who:84px}
   .tdwho{flex:0 0 var(--who);width:var(--who);min-width:0;font-size:13px;font-family:inherit;color:var(--ink);border:none;border-bottom:1.3px dashed var(--hair);
     border-radius:0;padding:8px 2px;background:none;outline:none}
@@ -47,7 +48,7 @@ window.ToDo = (function(){
   div.tdsubname{overflow-wrap:anywhere;white-space:pre-wrap;overflow:visible}
   textarea.tdsubname:focus{border-color:var(--gray)}
   .tdrow.done .tdname,.tdrow.done .tdsubname{color:var(--gray);text-decoration:line-through}
-  .tdfiles{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0 calc(var(--who) + 71px)}
+  .tdfiles{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0 calc(var(--who) + 37px)}
   .tdsub .tdfiles{margin-left:60px}
   .tdfiles.ro{margin-left:calc(var(--who) + 37px)}
   .tdsub .tdfiles.ro{margin-left:26px}
@@ -64,7 +65,7 @@ window.ToDo = (function(){
   .tdadd.sub button{width:30px;height:30px;font-size:16px;background:none;border:1.3px solid var(--hair);color:var(--gray)}
   .tdadd.top{margin-top:16px}
   @media (max-width:500px){        /* phones: narrower column, shallower indent */
-    .td{--who:62px}
+    .td{--who:76px}
     .tdsubs{margin-left:calc(var(--who) + 20px)}
     .tdfiles.ro{margin-left:calc(var(--who) + 37px)}
     .tdadd .who{flex-basis:96px;width:96px}
@@ -222,7 +223,7 @@ window.ToDo = (function(){
     if(o.editable){
       if(!sid) h += '<input class="tdwho" list="tdpeople" placeholder="Who" aria-label="Person responsible" data-k="w:' + tid + '" data-field="who"' + ids + ' value="' + esc(x.who) + '">';
       h += '<button type="button" class="tdbox' + (x.done ? " on" : "") + '" data-a="check"' + ids + ' aria-label="Done" aria-pressed="' + !!x.done + '">✓</button>' +
-        '<label class="tdclip' + ((x.files || []).length ? " has" : "") + '" title="' + ((x.files || []).length ? "File attached — tap to add another" : "Attach a file") + '">' + ((x.files || []).length ? CLIP : BOX_ARROW) + '<input type="file" multiple data-a="file"' + ids + ' aria-label="Attach a file"></label>' +
+        (!sid ? '' : '<label class="tdclip' + ((x.files || []).length ? " has" : "") + '" title="' + ((x.files || []).length ? "File attached — tap to add another" : "Attach a file") + '">' + ((x.files || []).length ? CLIP : BOX_ARROW) + '<input type="file" multiple data-a="file"' + ids + ' aria-label="Attach a file"></label>') +
         '<textarea class="' + cls + '" rows="1" data-k="n:' + tid + ':' + (sid || "") + '" data-field="' + (sid ? "text" : "name") + '"' + ids + '>' + esc(sid ? x.text : x.name) + '</textarea>';
       h += '<button type="button" class="tdrm" data-a="rm"' + ids + ' aria-label="Delete">×</button>';
     } else {
