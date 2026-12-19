@@ -22,13 +22,18 @@
   .seclabel{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
   .empty{padding:16px 2px;font-size:13px;color:var(--gray);font-style:italic}
   .foot{font-size:13px;color:var(--gray);text-align:center;margin-top:24px}
-  @media print{.foot{display:none}.tdchip{border:none}}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:20px;
+    font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+  .toast.show{opacity:1}
+  @media print{.foot,.toast{display:none}.tdchip{border:none}}
 </style>
 </head>
 <body>
 <div id="app"><div class="empty">Loading…</div></div>
+<div class="toast" id="toast" role="status"></div>
 <script>
-/* Client view: shows ONE to-do list, read-only. It has no way to reach the project. */
+/* Client view: shows ONE to-do list. The client can check items off and nothing else.
+   It has no way to reach the project. */
 document.addEventListener("DOMContentLoaded", async () => {
   "use strict";
   const app = document.getElementById("app");
@@ -40,7 +45,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const d = ToDo.data() || {};
     const h = document.createElement("div"); h.textContent = d.name || "";
     app.innerHTML = '<div class="phead"><div class="eyebrow">To Do &middot; Shared</div><div class="title">' + h.innerHTML + '</div></div>' +
-      ToDo.html() + '<div class="foot">View only &mdash; ask your contractor to make changes.</div>';
+      ToDo.html() + '<div class="foot">Tap a box to check it off.</div>';
     ToDo.wire(app);
     if(d.name) document.title = "To Do — " + d.name;
   }
@@ -55,7 +60,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     await firebase.auth().signInAnonymously();
   }catch(e){ return message("Couldn't connect. Check your internet connection and reload."); }
 
-  ToDo.init({ editable:false, clientId:"viewer", rerender:render, toast:() => {} });
+  let timer;
+  const toast = msg => {
+    const el = document.getElementById("toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(timer); timer = setTimeout(() => el.classList.remove("show"), 3000);
+  };
+  const clientId = "client-" + Math.random().toString(36).slice(2,10);
+  ToDo.init({ editable:false, canCheck:true, clientId, rerender:render, toast });
   ToDo.open(id);
   const again = () => { if(!document.hidden) ToDo.refresh(); };
   document.addEventListener("visibilitychange", again);

@@ -1129,10 +1129,10 @@
     html += '<button class="btn line" id="printBtn">Print / Save PDF</button>';
     if(!isView){
       if(activeTab === "todo"){
-        html += '<div class="sharebox"><div class="sharelbl">Share only this To Do list with your client (view only)</div>' +
+        html += '<div class="sharebox"><div class="sharelbl">Share only this To Do list with your client</div>' +
           (ToDo.id() && ToDo.hasItems()
             ? '<div class="shareurl">'+esc(todoUrl())+'</div><button class="btn line" id="copyTodo">Copy To Do Link</button>' +
-              '<div class="hint" style="margin:8px 0 0">The client sees this list and its attachments. No Projects, Tasks, Cost or Notes.</div>'
+              '<div class="hint" style="margin:8px 0 0">The client sees this list and its attachments, and can check items off. No Projects, Tasks, Cost or Notes.</div>'
             : '<div class="hint" style="margin:0">Add a to-do and the link appears here.</div>') +
           '</div>';
       } else {

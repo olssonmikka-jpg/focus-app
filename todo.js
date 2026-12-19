@@ -22,6 +22,8 @@ window.ToDo = (function(){
     color:transparent;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;font-family:inherit}
   .tdbox.on{background:var(--ink);color:var(--paper)}
   .tdbox.ro{cursor:default}
+  button.tdbox{position:relative}
+  button.tdbox::after{content:"";position:absolute;inset:-9px}   /* easier to hit with a finger */
   .tdclip{position:relative;flex:0 0 auto;width:26px;height:26px;margin-top:4px;display:flex;align-items:center;justify-content:center;color:var(--gray);cursor:pointer}
   .tdclip svg{width:18px;height:18px}
   .tdclip.has{color:var(--ink)}
@@ -175,6 +177,34 @@ window.ToDo = (function(){
     });
   }
 
+  /* ---------- client check-off: the only thing the client link can change ---------- */
+  function setDone(tid, sid, done){
+    const x = find(tid, sid);
+    if(!x) return;
+    x.done = done; o.rerender();               // show it right away
+    S.chain = S.chain.then(async () => {
+      try{
+        const r = ref(S.id);
+        const saved = await firebase.firestore().runTransaction(async tx => {
+          const snap = await tx.get(r);
+          if(!snap.exists) throw new Error("gone");
+          const d = normalize(snap.data());
+          const t = d.todos.find(i => i.id === tid);
+          const item = sid ? t && (t.items || []).find(i => i.id === sid) : t;
+          if(!item) return d;                   // deleted in the meantime
+          item.done = done;
+          d.updatedAt = Math.max(Date.now(), (d.updatedAt || 0) + 1); d.writer = o.clientId;
+          tx.update(r, { todos: d.todos, updatedAt: d.updatedAt, writer: d.writer });
+          return d;
+        });
+        S.data = saved; o.rerender();
+      }catch(e){
+        const y = find(tid, sid); if(y) y.done = !done;
+        o.rerender(); o.toast("Couldn't save — check your connection");
+      }
+    });
+  }
+
   /* ---------- drawing ---------- */
   function filesHtml(x, tid, sid){
     if(!(x.files || []).length) return "";
@@ -195,7 +225,9 @@ window.ToDo = (function(){
       h += '<button type="button" class="tdrm" data-a="rm"' + ids + ' aria-label="Delete">×</button>';
     } else {
       if(!sid) h += '<div class="tdwho">' + esc(x.who) + '</div>';
-      h += '<span class="tdbox ro' + (x.done ? " on" : "") + '" aria-label="' + (x.done ? "Done" : "Not done") + '">✓</span>' +
+      h += (o.canCheck
+          ? '<button type="button" class="tdbox' + (x.done ? " on" : "") + '" data-a="check"' + ids + ' aria-label="Done" aria-pressed="' + !!x.done + '">✓</button>'
+          : '<span class="tdbox ro' + (x.done ? " on" : "") + '" aria-label="' + (x.done ? "Done" : "Not done") + '">✓</span>') +
         '<div class="' + cls + '">' + esc(sid ? x.text : x.name) + '</div>';
     }
     return h + '</div>' + filesHtml(x, tid, sid);
@@ -245,7 +277,11 @@ window.ToDo = (function(){
       const el = root.querySelector('[data-k="' + keep.k + '"]');
       if(el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(keep.start, keep.end); }catch(e){} }
     }
-    if(!o.editable) return;
+    if(!o.editable){
+      if(o.canCheck) root.querySelectorAll('button[data-a="check"]').forEach(b => b.addEventListener("click", () =>
+        setDone(b.dataset.t, b.dataset.s, b.getAttribute("aria-pressed") !== "true")));
+      return;
+    }
 
     // typing: update the list without redrawing, so the cursor stays put
     root.querySelectorAll("[data-field]").forEach(el => {
